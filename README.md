@@ -1,89 +1,69 @@
-# Driver Drowsiness Detection Using Deep Learning
+# Real-Time Driver Drowsiness Detection (MobileNet + OpenCV)
 
-A real-time driver drowsiness detection system using deep learning and computer vision techniques, developed to enhance road safety by identifying signs of driver fatigue through eye state classification.
+A real-time system that watches a driver through a webcam, classifies each eye as **open** or **closed** with a fine-tuned MobileNet, and sounds an alarm when the eyes stay closed. The project also compares **optimizers** and **learning rates** for training the eye-state classifier.
 
----
+**Best result:** Adam with learning rate 0.0001, **97.0% validation accuracy** and the most stable training.
 
-## Project Overview
-
-This project presents a comparative analysis of multiple deep learning models trained with varying **learning rates** and **optimizers** to improve the accuracy and generalization of driver drowsiness detection systems. The objective is to identify the most effective hyperparameter configuration for reliable, real-time detection of drowsy states in drivers.
+![Real-time detection: closed eyes vs open eyes](images/realtime_demo.png)
 
 ---
+
+## How it works
+1. **Face and eye detection:** OpenCV Haar cascades find the face and eyes in each webcam frame.
+2. **Eye-state classification:** the eye region is resized to 224 × 224 and classified as open or closed by the MobileNet model.
+3. **Alarm:** if the eyes are classified as closed for more than 5 consecutive frames, the frame shows **"Sleep Alert !!"** and a beep sounds.
 
 ## Dataset
+- **Source:** [MRL Eye Dataset](https://mrl.cs.vsb.cz/eyedataset) (infrared close-up eye images)
+- **Used:** a subset of **4,008 images** in 2 classes: `Closed_Eyes`, `Open_Eyes`
+- **Preprocessing:** grayscale → 3-channel, resized to 224 × 224, scaled to [0, 1]
+- **Split:** 90% training / 10% validation
 
-- **Dataset**: [MRL Eye Dataset](https://mrl.cs.vsb.cz/eyedataset)
-- **Subset Used**: 4,000 infrared eye images (open and closed states)
-- **Preprocessing**: Images were resized and normalized for input into CNN architectures
+## Model
+- **MobileNet** (ImageNet weights) with the classification head removed, followed by Flatten and a single-unit output
+- Binary cross-entropy loss, 20 epochs per experiment
 
----
+## Experiments and results
+Each notebook trains the same model with one setting changed.
 
-## Model Training & Experiments
+| Notebook | Optimizer | Learning rate | Final validation accuracy | Accuracy on full dataset* |
+|---|---|---|---|---|
+| `DL_RTDD_LR0.0001.ipynb` | Adam | 0.0001 | **97.0%** | **97.8%** |
+| `DL_RTDD_RMSprop.ipynb` | RMSprop | 0.001 (default) | 96.5% | 95.5% |
+| `DL_RTDD_NADAM.ipynb` | Nadam | 0.001 | 93.3% | 93.6% |
+| `DL_RTDD_LR0.001.ipynb` | Adam | 0.001 | 91.0% | 91.6% |
+| `DL_RTDD_ADAM.ipynb` | Adam | 0.001 (default) | 57.9% | 58.3% |
+| `DL_RTDD_LR0.01.ipynb` | Adam | 0.01 | Diverged (49.6% after epoch 1, stopped) | n/a |
 
-Multiple Jupyter notebooks document training logs and evaluations using different combinations of learning rates and optimizers:
+\* Evaluated on all 4,008 images (training + validation), so it is higher than a pure held-out score.
 
-- `DLRTDD_ADAM.ipynb`
-- `DL_RTDD_LR0.0001.ipynb`
-- `DL_RTDD_LR0.001.ipynb`
-- `DL_RTDD_LR0.01.ipynb`
-- `DL_RIDD_NADAM.ipynb`
-- `DL_RTDD_RMSprop.ipynb`
+**Findings**
+- A **low learning rate (0.0001)** gave the highest and most stable accuracy.
+- At 0.001, Adam was unstable: two identical runs ended at 91.0% and 57.9%. RMSprop and Nadam were steadier at the same rate.
+- At 0.01, training diverged.
 
-### Optimizers Evaluated:
-- **Adam**
-- **RMSProp**
-- **Nadam**
+### Optimizer comparison (learning rate 0.001)
+![Training vs validation accuracy for RMSprop, Nadam and Adam](images/optimizer_comparison.png)
 
-### Learning Rates Tested:
-- `0.0001`
-- `0.001`
-- `0.01`
+### Learning-rate comparison (Adam)
+![Training vs validation accuracy for learning rates 0.0001 and 0.001](images/learning_rate_comparison.png)
 
----
+### Note
+The model's output layer has no sigmoid activation (a variable-name typo: `final_ouput`), so the network outputs raw scores while trained with binary cross-entropy. That likely contributes to the unstable runs at higher learning rates. The real-time code accounts for it by treating a score above 0 as "eyes open". Applying the sigmoid and thresholding at 0.5 is the clean fix.
 
-## Results Summary
+## Run
+Requires Python 3.9+ and a webcam. The alarm uses `winsound`, so the real-time cell runs on **Windows**.
+```bash
+git clone https://github.com/boopal2003/Driver-Drowsiness-detection-using-Deep-Learning.git
+cd Driver-Drowsiness-detection-using-Deep-Learning
+pip install -r requirements.txt jupyter
+jupyter notebook DL_RTDD_LR0.0001.ipynb
+```
+- **Training:** download the MRL Eye Dataset, put the images in `Closed_Eyes/` and `Open_Eyes/` folders, and set `Datadirectory` in the notebook.
+- **Real-time detection only:** download a trained model (`.h5`) from [Google Drive](https://drive.google.com/drive/folders/1Umijm-L6V13PSQzLcCS1zyg6rvLyfT3o?usp=sharing), set its path in the `load_model` cell, and run the cells from there. Press `q` to quit.
 
-| Optimizer | Learning Rate | Performance | Remarks |
-|-----------|----------------|-------------|---------|
-| Adam      | 0.001          | Moderate    | Quick convergence but overfitting |
-| RMSProp   | 0.001          | High        | Stable and generalizes well |
-| Nadam     | 0.001          | Highest     | Smooth convergence and better generalization |
+## Tech stack
+Python · TensorFlow / Keras · MobileNet · OpenCV (Haar cascades) · NumPy · Matplotlib · Jupyter
 
-- Lower learning rates resulted in slower training
-- Higher learning rates led to faster convergence but risked overfitting
-- RMSProp and Nadam provided more stable and reliable training outcomes
-
-### 📈 Comparative Analysis Chart
-
-![Driver Drowsiness Detection Optimizer's Results](https://github.com/boopal2003/Driver-Drowsiness-detection-using-Deep-Learning/blob/main/Screenshot%202025-04-13%20174912.png)
-![Driver Drowsiness Detection Learning Rate Results](https://github.com/boopal2003/Driver-Drowsiness-detection-using-Deep-Learning/blob/main/Screenshot%202025-04-13%20180315.png)
-
-![Results](https://github.com/boopal2003/Driver-Drowsiness-detection-using-Deep-Learning/blob/main/Screenshot%202025-04-13%20174842.png)
-
-
----
-
-## Tech Stack
-
-- Python
-- TensorFlow / Keras
-- OpenCV
-- Matplotlib
-- NumPy
-- Jupyter / Google Colab
-
----
-
-## External Files
-
-Due to GitHub's file size restrictions, the trained `.h5` model files are hosted externally:
-
-📁 [**Access Model Files on Google Drive**](https://drive.google.com/drive/folders/1Umijm-L6V13PSQzLcCS1zyg6rvLyfT3o?usp=sharing) 
-
-
----
-
-
-## Contact
-
-For more information or collaboration opportunities, feel free to get in touch.
+## License
+[MIT](LICENSE)
